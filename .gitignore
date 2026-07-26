@@ -1,0 +1,20 @@
+.env
+auth_state.json
+venv/
+__pycache__/
+*.pyc
+.DS_Store
+.claude/
+.claude-flow/
+.swarm/
+static/.claude-flow/
+
+# Databases (personal study data — never share)
+*.db
+*.sqlite
+*.sqlite3
+*.backup-*.db
+
+# Local auth / browser state
+auth_state.json
+cookies.json

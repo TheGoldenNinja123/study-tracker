@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Study Tracker</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <header>
+    <h1>Study Tracker</h1>
+    <span>Progress &amp; weakness analysis</span>
+    <button id="theme-toggle" class="btn btn-ghost theme-toggle-btn" onclick="toggleTheme()" title="Toggle dark/light mode">☀</button>
+    <button id="settings-toggle" class="btn btn-ghost" onclick="openSettings()" title="Settings" style="font-size:16px;padding:4px 10px;line-height:1;border-radius:var(--radius)">⚙</button>
+  </header>
+
+  <!-- Unit Switcher Bar -->
+  <div class="unit-switcher-bar" id="unit-switcher-bar">
+    <div class="unit-switcher-inner">
+      <span class="unit-switcher-label">Unit</span>
+      <select id="unit-switcher" onchange="switchUnit(this.value)"></select>
+      <span id="unit-exam-countdown" class="unit-exam-chip" style="display:none"></span>
+    </div>
+  </div>
+
+  <nav>
+    <a data-page="today" class="nav-global">&#9632; Today</a>
+    <a data-page="calendar" class="nav-global">&#9632; Calendar</a>
+    <div class="nav-divider"></div>
+    <a data-page="planner">&#9632; Study Planner</a>
+    <a data-page="notebooks">&#9632; Notebooks</a>
+    <a data-page="session">&#9632; Review Session</a>
+    <a data-page="mistakes">&#9632; Mistakes</a>
+    <a data-page="performance">&#9632; Performance</a>
+    <a data-page="wam" class="nav-global">&#9632; WAM</a>
+  </nav>
+
+  <main>
+
+    <!-- ── Today ────────────────────────────────────────────── -->
+    <div id="page-today" class="page">
+      <div class="page-title">Today</div>
+      <div class="page-sub" id="today-sub">All units · Everything you need to do today — in one place.</div>
+
+      <div class="card" id="todo-card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">To-Do</div>
+            <div class="card-subtitle">Personal tasks — separate from your study plan</div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-ghost" id="todo-clear-done" onclick="todoClearDone()" style="display:none">Clear done</button>
+            <button class="btn btn-ghost" onclick="exportStudyLog()" title="Write today's study log into the Ascension vault">→ Obsidian</button>
+          </div>
+        </div>
+        <div id="todo-list"></div>
+        <div class="todo-add-row">
+          <input type="text" id="todo-new-text" placeholder="Add a task…" maxlength="200"
+                 onkeydown="if(event.key==='Enter')todoAdd()">
+          <input type="date" id="todo-new-due" title="Due date (optional)">
+          <button class="btn btn-primary" onclick="todoAdd()">+ Add</button>
+        </div>
+        <div class="todo-status" id="todo-status"></div>
+      </div>
+
+      <div id="today-list"></div>
+    </div>
+
+
+    <!-- ── WAM Calculator ────────────────────────────────────── -->
+    <div id="page-wam" class="page">
+      <div class="page-title">WAM Calculator</div>
+      <div class="page-sub">Track unit marks and find what you need on remaining assessments.</div>
+
+      <div class="card" id="wam-target-card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Target WAM</div>
+            <div class="card-subtitle">Across the units below, weighted by credit points</div>
+          </div>
+          <div class="wam-target-input">
+            <input type="number" id="wam-target" min="0" max="100" step="0.5" value="75">
+          </div>
+        </div>
+        <div id="wam-summary" class="wam-summary"></div>
+      </div>
+
+      <div id="wam-units"></div>
+
+      <div class="card wam-add-unit">
+        <div class="wam-add-row">
+          <input type="text" id="wam-new-unit-name" placeholder="Unit code e.g. MHHS1002" maxlength="60">
+          <input type="number" id="wam-new-unit-cp" placeholder="CP" value="10" min="1" max="100" step="1" title="Credit points">
+          <button class="btn btn-primary" onclick="wamAddUnit()">+ Add Unit</button>
+        </div>
+      </div>
+    </div>
+
+
+    <!-- ── Calendar ─────────────────────────────────────────── -->
+    <div id="page-calendar" class="page">
+      <div class="page-title">Calendar</div>
+      <div class="page-sub">All units · Questions completed and time spent, day by day.</div>
+
+      <div id="cal-summary" class="cal-summary"></div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Consistency</div>
+            <div class="card-subtitle">Last 26 weeks of study activity — darker means more questions</div>
+          </div>
+        </div>
+        <div id="cal-heatmap" class="cal-heatmap"></div>
+      </div>
+
+      <div class="cal-toolbar">
+        <button class="btn btn-ghost" onclick="calShiftMonth(-1)" title="Previous month">&#8592;</button>
+        <div id="cal-month-label" class="cal-month-label"></div>
+        <button class="btn btn-ghost" onclick="calShiftMonth(1)" title="Next month">&#8594;</button>
+        <button class="btn btn-ghost" onclick="calGoToday()" style="margin-left:8px">Today</button>
+      </div>
+
+      <div id="cal-grid" class="cal-grid"></div>
+    </div>
+
+    <!-- ── Study Planner ─────────────────────────────────────── -->
+    <div id="page-planner" class="page">
+      <div class="page-title">Study Planner</div>
+      <div class="page-sub" id="planner-sub">Study tasks for this unit — grouped PDFs, reviews, and lecture sessions.</div>
+
+      <div class="planner-toolbar">
+        <div id="planner-meta" class="planner-meta"></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-primary" onclick="openPdfModal()">+ Add Lecture PDF</button>
+          <button class="btn btn-ghost" onclick="openGroupModal()">Group PDFs</button>
+          <button class="btn btn-ghost" id="planner-edit-toggle" onclick="togglePlannerEditMode()">Edit Tasks</button>
+          <button class="btn btn-ghost" onclick="loadPlanner()">Refresh</button>
+          <button class="btn btn-ghost" onclick="refreshPlan()" title="Clear deleted tasks and regenerate from all PDFs">Refresh Plan</button>
+        </div>
+      </div>
+
+      <!-- Task list -->
+      <div id="planner-tasks"></div>
+
+      <!-- Tracker context hidden but kept in DOM for JS -->
+      <div id="planner-context" style="display:none">
+        <div class="planner-context-grid">
+          <div>
+            <div id="planner-weak-list" class="planner-context-list"></div>
+          </div>
+          <div>
+            <div id="planner-review-list" class="planner-context-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Review Session ──────────────────────────────────────── -->
+    <div id="page-session" class="page">
+      <div class="page-title">Review Session</div>
+      <div class="page-sub">Review your weaknesses and generate prompts for your study tools.</div>
+
+      <!-- Weakness stat row (auto-loads) -->
+      <div class="fp-stat-row" id="fp-stats"></div>
+
+      <!-- Session Focus picker -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Session Focus</div>
+            <div class="card-subtitle">3 minor topics for today's Socratic session — auto-selected from your weakest areas</div>
+          </div>
+          <div style="display:flex;gap:8px">
+            <button class="btn btn-ghost" onclick="regenerateFocusTopics()">Regenerate</button>
+            <button class="btn btn-ghost" onclick="toggleFocusPicker()">Edit Focus</button>
+            <button class="btn btn-primary" id="save-focus-btn" onclick="saveDailyFocusNow()" title="Lock these 3 topics into today's task list">Set Today's Focus</button>
+          </div>
+        </div>
+        <div id="focus-slots" class="focus-slots">
+          <div class="empty"><strong>Loading focus topics…</strong></div>
+        </div>
+        <div id="focus-picker" class="focus-picker" style="display:none">
+          <div class="focus-picker-header">Select up to 3 minor topics:</div>
+          <div id="focus-picker-list" class="focus-picker-list"></div>
+        </div>
+        <div class="rating-actions" style="margin-top:12px">
+          <button class="btn btn-primary" onclick="generateFocusedBrief()">Generate Brief</button>
+          <button class="btn btn-ghost" id="session-quiz-btn" onclick="generateFocusQuiz()">Generate Quiz</button>
+          <span id="focus-brief-status" class="text-muted"></span>
+        </div>
+      </div>
+
+      <!-- Spaced-repetition review queue -->
+      <div class="card" id="review-queue-card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Review Queue</div>
+            <div class="card-subtitle">Spaced repetition — mastered topics resurface before you forget them</div>
+          </div>
+          <div class="rq-chips" id="rq-chips"></div>
+        </div>
+        <div class="rating-actions" id="rq-actions" style="display:none">
+          <button class="btn btn-primary" id="rq-quiz-btn" onclick="generateReviewQuiz()"
+                  title="20-question quiz on your 3 most overdue topics">Review Quiz</button>
+          <span id="rq-status" class="text-muted"></span>
+        </div>
+        <div class="rq-timeline" id="rq-timeline"></div>
+        <div class="rq-due-list" id="rq-due-list"></div>
+      </div>
+
+      <!-- Brief output (hidden until generated) -->
+      <div class="card" id="focus-brief-card" style="display:none">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Socratic Tutor Brief</div>
+            <div class="card-subtitle">Paste into Claude to start a focused Socratic session</div>
+          </div>
+          <button class="btn btn-ghost" id="focus-copy-btn" onclick="copyFocusedBrief()">Copy</button>
+        </div>
+        <div class="brief-prompt-wrap">
+          <pre class="brief-prompt-text" id="focus-brief-text"></pre>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ── Due for Review ──────────────────────────────────── -->
+    <div id="page-review" class="page">
+      <div class="page-title">Due for Review</div>
+      <div class="page-sub">Learning outcomes overdue based on your accuracy and time since last test.</div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Review Queue</div>
+          <button class="btn btn-ghost" onclick="loadReview()">Refresh</button>
+        </div>
+        <div id="review-list" class="review-list">
+          <div class="empty"><strong>Loading...</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Notebook Quiz — Weak Topics</div>
+            <div class="card-subtitle">Minor topics from notebook quizzes with accuracy below 70%</div>
+          </div>
+        </div>
+        <div id="nb-weak-list" class="review-list">
+          <div class="empty"><strong>Loading...</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Mistakes ──────────────────────────────────────────── -->
+    <div id="page-mistakes" class="page">
+      <div class="page-title">Mistakes</div>
+      <div class="page-sub">Every question you got wrong, collected here — quiz yourself until they're fixed. A question disappears once you answer it correctly.</div>
+
+      <!-- Overview -->
+      <div id="mistakes-overview">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Your Mistake Bank</div>
+              <div class="card-subtitle" id="mistakes-summary">Loading…</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="mistakes-count" style="width:auto;font-size:12px;padding:6px 8px">
+                <option value="10">10 questions</option>
+                <option value="20" selected>20 questions</option>
+                <option value="30">30 questions</option>
+                <option value="50">50 questions</option>
+              </select>
+              <button class="btn btn-primary" id="mistakes-quiz-all-btn" onclick="startMistakesQuiz(null, null)">Quiz me on my mistakes</button>
+              <button class="btn btn-ghost" onclick="loadMistakes()">Refresh</button>
+            </div>
+          </div>
+          <div id="mistakes-list" class="review-list">
+            <div class="empty"><strong>Loading…</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quiz (reuses the shared quiz renderer) -->
+      <div id="mistakes-quiz-view" style="display:none"></div>
+    </div>
+
+    <!-- ── Performance ───────────────────────────────────────── -->
+    <div id="page-performance" class="page">
+      <div class="page-title">Performance</div>
+      <div class="page-sub">Quiz accuracy by Bloom level and per learning outcome.</div>
+
+      <div class="filter-bar">
+        <select id="perf-subject">
+          <option value="">All subjects</option>
+        </select>
+        <select id="perf-topic">
+          <option value="">All topics</option>
+        </select>
+        <button class="btn btn-ghost" onclick="loadPerformance()">Refresh</button>
+      </div>
+
+      <div class="bloom-grid">
+        <div class="bloom-card recall">
+          <div class="bloom-ring" id="bloom-recall-ring" data-colour="--primary"></div>
+          <div class="bloom-label">Recall</div>
+          <div class="bloom-pct" id="bloom-recall-pct">—</div>
+          <div class="bloom-detail" id="bloom-recall-detail">no data</div>
+        </div>
+        <div class="bloom-card application">
+          <div class="bloom-ring" id="bloom-app-ring" data-colour="--purple"></div>
+          <div class="bloom-label">Application</div>
+          <div class="bloom-pct" id="bloom-app-pct">—</div>
+          <div class="bloom-detail" id="bloom-app-detail">no data</div>
+        </div>
+        <div class="bloom-card integration">
+          <div class="bloom-ring" id="bloom-analysis-ring" data-colour="--amber"></div>
+          <div class="bloom-label">Integration</div>
+          <div class="bloom-pct" id="bloom-analysis-pct">—</div>
+          <div class="bloom-detail" id="bloom-analysis-detail">no data</div>
+        </div>
+      </div>
+
+      <div class="perf-charts-grid">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Mastery Breakdown</div>
+              <div class="card-subtitle">Every micro-topic by tier — center shows exam readiness</div>
+            </div>
+          </div>
+          <div class="chart-wrap chart-wrap--donut">
+            <canvas id="mastery-donut"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Accuracy Trend</div>
+              <div class="card-subtitle">Daily quiz accuracy across recent study days</div>
+            </div>
+          </div>
+          <div class="chart-wrap chart-wrap--trend">
+            <canvas id="accuracy-trend"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Readiness by Subject</div>
+            <div class="card-subtitle">Topic tiers per subject — least exam-ready first</div>
+          </div>
+        </div>
+        <div class="chart-wrap chart-wrap--subjects">
+          <canvas id="subject-bars"></canvas>
+        </div>
+      </div>
+
+      <div class="card collapsible" id="weakest-card">
+        <div class="card-header card-header--toggle" onclick="togglePerfSection('weakest-card')">
+          <div>
+            <div class="card-title">Weakest Topics</div>
+            <div class="card-subtitle">Your quizzed topics ranked by accuracy — weakest first (under 70% in red/amber)</div>
+          </div>
+          <span class="card-caret">▾</span>
+        </div>
+        <div id="weakest-topics-list" class="weakest-list card-body">
+          <div class="empty"><strong>Loading...</strong></div>
+        </div>
+      </div>
+
+      <div class="card collapsible collapsed" id="untested-card">
+        <div class="card-header card-header--toggle" onclick="togglePerfSection('untested-card')">
+          <div>
+            <div class="card-title">Untested Topics</div>
+            <div class="card-subtitle">Micro-topics never quizzed — new ground to cover</div>
+          </div>
+          <span class="card-caret">▾</span>
+        </div>
+        <div id="untested-topics-list" class="weakest-list card-body">
+          <div class="empty"><strong>Loading...</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Correct vs. Incorrect by Level</div>
+            <div class="card-subtitle">Grouped bar chart</div>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <canvas id="bloom-chart"></canvas>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Outcome Mapping</div>
+          <div class="card-subtitle">Every learning outcome with per-outcome quiz accuracy</div>
+        </div>
+        <div id="mapping-list" class="outcome-accordion">
+          <div class="empty"><strong>Loading...</strong></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Notebook Quiz Sessions</div>
+            <div class="card-subtitle">Quiz attempts from notebooks, grouped by session</div>
+          </div>
+          <button class="btn btn-ghost" onclick="renderNotebookSessions()">Refresh</button>
+        </div>
+        <div id="nb-session-list" class="outcome-accordion">
+          <div class="empty"><strong>Loading...</strong></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Notebooks ─────────────────────────────────────────── -->
+    <div id="page-notebooks" class="page">
+      <div class="page-title">Notebooks</div>
+
+      <!-- List view -->
+      <div id="nb-list-view">
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:16px">
+          <button class="btn btn-ghost" onclick="openIntegrationQuizModal()">⊕ Integration Quiz</button>
+          <button class="btn btn-primary" onclick="openCreateNotebook()">+ New Notebook</button>
+        </div>
+        <div id="nb-list"></div>
+      </div>
+
+      <!-- Detail view -->
+      <div id="nb-detail-view" style="display:none">
+        <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px">
+          <button class="btn btn-ghost" onclick="closeNotebook()">← Back</button>
+          <div class="page-title" id="nb-detail-title" style="margin:0"></div>
+        </div>
+        <div id="nb-sources-list"></div>
+        <div style="display:flex;gap:8px;margin-top:16px">
+          <button class="btn btn-ghost" onclick="openAddSource()">+ Add PDF</button>
+          <button class="btn btn-ghost" onclick="openObsidianPicker()">+ From Obsidian</button>
+          <button class="btn btn-primary" id="nb-generate-btn" onclick="openGenerateQuiz()">Generate Quiz</button>
+        </div>
+      </div>
+
+      <!-- Quiz view -->
+      <div id="nb-quiz-view" style="display:none">
+        <!-- rendered by JS -->
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ── Obsidian note picker ───────────────────────────────────────── -->
+<div id="obsidian-modal-backdrop" class="modal-backdrop" style="display:none"
+     onclick="if(event.target===this)closeObsidianPicker()">
+  <div class="modal obsidian-modal">
+    <div class="modal-header">
+      <div class="card-title">Attach note from Ascension Vault</div>
+      <button class="btn btn-ghost" onclick="closeObsidianPicker()">✕</button>
+    </div>
+    <input type="text" id="obsidian-search" placeholder="Search lecture notes…"
+           oninput="filterObsidianNotes()" autocomplete="off">
+    <div id="obsidian-note-list" class="obsidian-note-list">
+      <div class="empty">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Settings slide-over ────────────────────────────────────────── -->
+<div id="settings-overlay" onclick="if(event.target===this)closeSettings()" style="display:none">
+  <div id="settings-panel">
+    <div class="settings-panel-hd">
+      <span class="card-title">Settings</span>
+      <button class="btn btn-ghost" onclick="closeSettings()">✕</button>
+    </div>
+    <div class="settings-panel-body">
+
+      <!-- ── Add Unit ─────────────────────────────────── -->
+      <div class="settings-section">
+        <div class="settings-section-label">Add Unit</div>
+        <div class="form-row" style="gap:6px">
+          <input type="text" id="new-unit-name" placeholder="Name e.g. Human Biology" style="flex:2;font-size:12px">
+          <input type="text" id="new-unit-key"  placeholder="Code e.g. MHHS1002" style="flex:1;font-size:12px">
+          <input type="date" id="new-unit-exam-date" title="Exam date (optional) — compresses review scheduling" style="font-size:12px">
+          <button class="btn btn-primary" style="font-size:12px" onclick="addUnit()">Add</button>
+        </div>
+        <div id="unit-add-status" class="text-muted" style="font-size:11px;margin-top:4px;min-height:14px"></div>
+        <ul class="setup-list" id="units-list" style="margin-top:10px"></ul>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <!-- ── Unit Settings ────────────────────────────── -->
+      <div class="settings-section">
+        <div class="settings-section-label">Unit Settings</div>
+        <select id="settings-unit-sel" onchange="switchSettingsUnit(this.value)" style="width:100%;font-size:12px;margin-bottom:12px">
+          <option value="">Select unit…</option>
+        </select>
+
+        <div class="settings-tabs">
+          <button class="settings-tab active" id="stab-setup"        onclick="switchSettingsTab('setup')">Set-up</button>
+          <button class="settings-tab"        id="stab-sessions"     onclick="switchSettingsTab('sessions')">Quiz Sessions</button>
+          <button class="settings-tab"        id="stab-minor-topics" onclick="switchSettingsTab('minor-topics')">Minor Topics</button>
+          <button class="settings-tab"        id="stab-past-papers"  onclick="switchSettingsTab('past-papers')">Past Papers</button>
+        </div>
+
+        <!-- Set-up pane -->
+        <div id="settings-pane-setup">
+          <div class="card settings-sub-card">
+            <div class="card-title" style="font-size:13px">Subjects</div>
+            <div class="form-row mt-2">
+              <select id="new-subject-unit" style="font-size:12px"></select>
+            </div>
+            <div class="form-row">
+              <input type="text" id="new-subject" placeholder="Subject name" style="font-size:12px"/>
+              <button class="btn btn-primary" style="font-size:12px" onclick="addSubject()">Add</button>
+            </div>
+            <ul class="setup-list" id="subject-list"></ul>
+          </div>
+          <div class="card settings-sub-card">
+            <div class="card-title" style="font-size:13px">Topics</div>
+            <div class="form-row mt-2">
+              <select id="topic-subject-sel" style="font-size:12px"><option value="">Select subject</option></select>
+            </div>
+            <div class="form-row">
+              <input type="text" id="new-topic" placeholder="Topic name" style="font-size:12px"/>
+              <button class="btn btn-primary" style="font-size:12px" onclick="addTopic()">Add</button>
+            </div>
+            <ul class="setup-list" id="topic-list"></ul>
+          </div>
+          <div class="card settings-sub-card">
+            <div class="card-title" style="font-size:13px">Learning Outcomes</div>
+            <div class="form-row mt-2">
+              <select id="outcome-topic-sel" style="font-size:12px"><option value="">Select topic</option></select>
+            </div>
+            <div class="form-row">
+              <input type="text" id="new-outcome" placeholder="Outcome description" style="font-size:12px"/>
+              <button class="btn btn-primary" style="font-size:12px" onclick="addOutcome()">Add</button>
+            </div>
+            <ul class="setup-list" id="outcome-list"></ul>
+          </div>
+          <!-- Import Learning Outcomes from PDF -->
+          <div class="card settings-sub-card">
+            <div class="card-title" style="font-size:13px">Import Learning Outcomes from PDF</div>
+            <div class="card-subtitle">Upload a learning outcomes document — Claude extracts the bullet-point outcomes and adds them under the selected topic.</div>
+            <div class="form-row mt-2">
+              <select id="lo-import-topic-sel" style="font-size:12px"><option value="">Select topic</option></select>
+            </div>
+            <div class="minor-topic-upload">
+              <label class="upload-label">
+                <input type="file" id="lo-import-file" accept=".pdf,.png,.jpg,.jpeg" onchange="document.getElementById('lo-import-file-name').textContent=this.files[0]?.name||'No file chosen'"/>
+                <span id="lo-import-file-name" class="text-muted">No file chosen</span>
+              </label>
+              <button class="btn btn-ghost" style="font-size:12px" onclick="extractOutcomesFromPDF()">Extract Outcomes</button>
+            </div>
+            <div id="lo-import-status" class="text-muted" style="margin-top:8px;font-size:12px"></div>
+            <div id="lo-import-preview" style="display:none;margin-top:14px">
+              <div class="minor-topic-preview-label">Select outcomes to save:</div>
+              <div id="lo-import-list" class="minor-topic-checklist"></div>
+              <div class="form-row" style="margin-top:10px;gap:6px">
+                <button class="btn btn-primary" style="font-size:12px" onclick="saveExtractedOutcomes()">Save Selected</button>
+                <button class="btn btn-ghost" style="font-size:12px" onclick="selectAllExtractedOutcomes(true)">All</button>
+                <button class="btn btn-ghost" style="font-size:12px" onclick="selectAllExtractedOutcomes(false)">None</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Extract Minor Topics from PDF (manual outcome selection) -->
+          <div class="card settings-sub-card">
+            <div class="card-title" style="font-size:13px">Extract Minor Topics from PDF</div>
+            <div class="card-subtitle">Extract section headings from a lecture PDF and attach them under a learning outcome.</div>
+            <div class="form-row mt-2">
+              <select id="mt-outcome-sel" onchange="loadMinorTopics(this.value)" style="font-size:12px">
+                <option value="">Select learning outcome</option>
+              </select>
+            </div>
+            <div class="minor-topic-upload">
+              <label class="upload-label">
+                <input type="file" id="mt-pdf-file" accept=".pdf,.png,.jpg,.jpeg" />
+                <span id="mt-file-name" class="text-muted">No file chosen</span>
+              </label>
+              <button class="btn btn-ghost" style="font-size:12px" onclick="extractMinorTopics()">Extract Headings</button>
+            </div>
+            <div id="mt-extract-status" class="text-muted" style="margin-top:8px;font-size:12px"></div>
+            <div id="mt-heading-preview" style="display:none;margin-top:14px">
+              <div class="minor-topic-preview-label">Select headings to save as minor topics:</div>
+              <div id="mt-heading-list" class="minor-topic-checklist"></div>
+              <div class="form-row" style="margin-top:10px;gap:6px">
+                <button class="btn btn-primary" style="font-size:12px" onclick="saveMinorTopics()">Save Selected</button>
+                <button class="btn btn-ghost" style="font-size:12px" onclick="selectAllHeadings(true)">All</button>
+                <button class="btn btn-ghost" style="font-size:12px" onclick="selectAllHeadings(false)">None</button>
+              </div>
+            </div>
+            <div id="mt-existing-list" style="margin-top:16px"></div>
+          </div>
+
+          <!-- Auto-Designate Minor Topics from PDF -->
+          <div class="card settings-sub-card">
+            <div class="card-title" style="font-size:13px">Auto-Designate Minor Topics</div>
+            <div class="card-subtitle">Upload a lecture PDF, or pick an Obsidian lecture note (no extraction tokens — headings are read straight from the markdown). Each heading is matched to the correct learning outcome for this unit.</div>
+            <div class="minor-topic-upload" style="margin-top:10px">
+              <label class="upload-label">
+                <input type="file" id="ad-pdf-file" accept=".pdf,.png,.jpg,.jpeg" onchange="document.getElementById('ad-file-name').textContent=this.files[0]?.name||'No file chosen'"/>
+                <span id="ad-file-name" class="text-muted">No file chosen</span>
+              </label>
+              <button class="btn btn-ghost" style="font-size:12px" onclick="extractAndAutoDesignate()">Extract &amp; Auto-Designate</button>
+              <button class="btn btn-ghost" style="font-size:12px" onclick="adFromObsidian()">From Obsidian ◆</button>
+            </div>
+            <div id="ad-status" class="text-muted" style="margin-top:8px;font-size:12px"></div>
+            <div id="ad-preview" style="display:none;margin-top:14px">
+              <div class="minor-topic-preview-label">Review AI suggestions — adjust any outcome, uncheck headings to skip:</div>
+              <div id="ad-table-wrap" style="overflow-x:auto;margin-top:8px"></div>
+              <div class="form-row" style="margin-top:10px;gap:6px">
+                <button class="btn btn-primary" style="font-size:12px" onclick="saveAutoDesignations()">Save Selected</button>
+                <button class="btn btn-ghost" style="font-size:12px" onclick="selectAllAutoDesignations(true)">All</button>
+                <button class="btn btn-ghost" style="font-size:12px" onclick="selectAllAutoDesignations(false)">None</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quiz Sessions pane -->
+        <div id="settings-pane-sessions" style="display:none">
+          <div class="card settings-sub-card">
+            <div class="card-header">
+              <div class="card-title" style="font-size:13px">Session History</div>
+              <button class="btn btn-ghost" style="font-size:12px" onclick="loadSessions()">Refresh</button>
+            </div>
+            <div id="session-list" class="session-list">
+              <div class="empty"><strong>Loading…</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Minor Topics pane -->
+        <div id="settings-pane-minor-topics" style="display:none">
+          <div class="mt-stat-row">
+            <div class="mt-stat-card">
+              <div class="mt-stat-value" id="mtp-total">—</div>
+              <div class="mt-stat-label">Total topics</div>
+            </div>
+            <div class="mt-stat-card">
+              <div class="mt-stat-value" id="mtp-covered">—</div>
+              <div class="mt-stat-label">Tested</div>
+            </div>
+            <div class="mt-stat-card">
+              <div class="mt-stat-value" id="mtp-coverage-pct">—</div>
+              <div class="mt-stat-label">Coverage</div>
+            </div>
+          </div>
+          <div class="card settings-sub-card" style="padding:14px 16px">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <span class="card-title" style="font-size:13px;margin:0">Question Coverage</span>
+              <span id="mtp-coverage-label" class="text-muted" style="font-size:12px"></span>
+            </div>
+            <div class="mtp-progress-track">
+              <div class="mtp-progress-fill" id="mtp-coverage-bar" style="width:0%"></div>
+            </div>
+          </div>
+          <div class="card settings-sub-card">
+            <div class="card-header">
+              <div>
+                <div class="card-title" style="font-size:13px">Tag Existing Questions</div>
+                <div class="card-subtitle">Ask Claude to match your questions to minor topics.</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center">
+                <span id="backfill-status" class="text-muted" style="font-size:12px"></span>
+                <button class="btn btn-primary" style="font-size:12px" onclick="backfillMinorTopics()">Run Backfill</button>
+              </div>
+            </div>
+          </div>
+          <div class="card settings-sub-card">
+            <div class="card-header">
+              <div class="card-title" style="font-size:13px">By Topic</div>
+              <button class="btn btn-ghost" style="font-size:12px" onclick="loadMinorTopicProgress()">Refresh</button>
+            </div>
+            <div id="mtp-accordion" class="mtp-accordion"></div>
+          </div>
+          <div class="card settings-sub-card" id="free-micro-topics-card">
+            <div class="card-header" style="margin-bottom:10px">
+              <div>
+                <div class="card-title" style="font-size:13px">Free Micro-Topics</div>
+                <div class="card-subtitle">Topics not tied to any learning outcome — add them directly here.</div>
+              </div>
+            </div>
+            <div class="form-row" style="margin-bottom:10px">
+              <input type="text" id="free-mt-name" placeholder="e.g. Henderson-Hasselbalch equation" style="flex:1;font-size:12px" onkeydown="if(event.key==='Enter')addFreeMicroTopic()">
+              <button class="btn btn-primary" style="font-size:12px" onclick="addFreeMicroTopic()">Add</button>
+            </div>
+            <div id="free-mt-status" class="text-muted" style="font-size:12px;margin-bottom:8px"></div>
+            <div id="free-mt-list"></div>
+          </div>
+        </div>
+
+        <!-- Past Papers pane -->
+        <div id="settings-pane-past-papers" style="display:none">
+          <div class="card settings-sub-card">
+            <div class="card-title" style="font-size:13px">Upload Past Paper</div>
+            <div class="card-subtitle">Upload past exam PDFs — the system extracts MCQ patterns to style generated quizzes.</div>
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+              <label class="pdf-field-label" style="font-size:11px">Title (optional)
+                <input type="text" id="pp-title" placeholder="e.g. 2024 Semester 1 Exam" style="font-size:12px;margin-top:3px">
+              </label>
+              <div class="minor-topic-upload">
+                <label class="upload-label">
+                  <input type="file" id="pp-file" accept=".pdf" onchange="document.getElementById('pp-filename').textContent=this.files[0]?this.files[0].name:'No file chosen'">
+                  <span id="pp-filename" class="text-muted">No file chosen</span>
+                </label>
+              </div>
+              <div>
+                <button class="btn btn-primary" style="font-size:12px" onclick="uploadPastPaper()">Upload &amp; Extract</button>
+                <span id="pp-status" class="text-muted" style="font-size:12px;margin-left:8px"></span>
+              </div>
+            </div>
+          </div>
+          <ul id="past-papers-list" class="setup-list" style="margin-top:8px"></ul>
+        </div>
+
+      </div><!-- end Unit Settings section -->
+    </div><!-- end panel body -->
+  </div><!-- end panel -->
+</div><!-- end overlay -->
+
+<script src="/static/js/core.js"></script>
+<script src="/static/js/units.js"></script>
+<script src="/static/js/performance.js"></script>
+<script src="/static/js/setup.js"></script>
+<script src="/static/js/microtopics.js"></script>
+<script src="/static/js/session.js"></script>
+<script src="/static/js/focus.js"></script>
+<script src="/static/js/theme.js"></script>
+<script src="/static/js/planner.js"></script>
+<script src="/static/js/today.js"></script>
+<script src="/static/js/breakdown.js"></script>
+<script src="/static/js/settings.js"></script>
+<script src="/static/js/notebooks.js"></script>
+<script src="/static/js/quiz.js"></script>
+<script src="/static/js/mistakes.js"></script>
+<script src="/static/js/charts.js"></script>
+<script src="/static/js/wam.js"></script>
+<script src="/static/js/todos.js"></script>
+<script src="/static/js/calendar.js"></script>
+<script src="/static/js/main.js"></script>
+
+<!-- ── Modals (outside main to ensure position:fixed centres to viewport) ── -->
+
+<!-- PDF upload modal -->
+<div id="pdf-modal-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="closePdfModal(event)">
+  <div class="pdf-modal">
+    <div class="pdf-modal-header">
+      <span class="card-title">Add Lecture PDF</span>
+      <button class="btn btn-ghost" onclick="closePdfModal()">✕</button>
+    </div>
+    <div class="pdf-modal-body">
+      <div style="display:flex;gap:5px;align-items:center">
+        <select id="pdf-unit-sel" style="flex:1;font-size:12px"><option value="">Loading…</option></select>
+        <button class="btn btn-ghost" style="padding:3px 8px;font-size:14px;line-height:1" onclick="openAddUnit()" title="Add unit">+</button>
+        <button class="btn btn-ghost" style="padding:3px 7px;font-size:13px" onclick="openEditUnit()" title="Rename unit">✎</button>
+        <button class="btn btn-ghost" style="padding:3px 7px;font-size:12px" onclick="deleteSelectedUnit()" title="Remove unit">✕</button>
+      </div>
+      <div id="unit-manage-form" style="display:none;flex-direction:column;gap:5px;margin-top:7px">
+        <input type="text" id="unit-key-input" placeholder="Unit code, e.g. MHHS1002" style="font-size:12px">
+        <div style="display:flex;gap:5px">
+          <input type="text" id="unit-label-input" placeholder="Display name (optional)" style="flex:1;font-size:12px">
+          <button class="btn btn-primary" style="font-size:11px;white-space:nowrap" onclick="saveUnitManage()">Save</button>
+          <button class="btn btn-ghost" style="font-size:11px" onclick="closeUnitManage()">✕</button>
+        </div>
+      </div>
+      <div id="unit-manage-status" class="text-muted" style="font-size:11px;margin-top:3px;min-height:14px"></div>
+      <div class="pdf-field-grid">
+        <label class="pdf-field-label">Week
+          <input type="number" id="pdf-week" min="1" max="52" placeholder="7">
+        </label>
+        <label class="pdf-field-label">Major topic
+          <input type="text" id="pdf-major" placeholder="e.g. cardiovascular">
+        </label>
+        <label class="pdf-field-label">Minor topic
+          <input type="text" id="pdf-minor" placeholder="e.g. heart anatomy">
+        </label>
+      </div>
+      <div class="pdf-filename-preview" id="pdf-filename-preview"></div>
+      <div class="pdf-days-file-row">
+        <label class="pdf-field-label">Days to learn
+          <select id="pdf-study-days">
+            <option value="">— pick —</option>
+            <option value="1">1 day</option>
+            <option value="2">2 days</option>
+            <option value="3">3 days</option>
+            <option value="5">5 days</option>
+            <option value="7">7 days</option>
+            <option value="10">10 days</option>
+            <option value="14">14 days</option>
+          </select>
+        </label>
+        <div class="pdf-field-label">PDF file
+          <label class="upload-label" style="margin:0">
+            <input type="file" id="pdf-file-input" accept=".pdf" onchange="onPdfFileChange()">
+            <div style="margin-top:8px;display:flex;align-items:center;gap:10px">
+              <button class="btn btn-ghost" type="button" style="font-size:12px" onclick="plannerPickNote()">Or use an Obsidian note ◆</button>
+              <span id="pdf-note-name" class="text-muted" style="font-size:11px"></span>
+            </div>
+            <span id="pdf-file-name" class="text-muted" style="font-size:11px">Choose PDF…</span>
+          </label>
+        </div>
+      </div>
+      <div class="pdf-field-label" style="margin-top:8px">Start countdown
+        <select id="pdf-start-when" style="margin-top:4px;font-size:12px">
+          <option value="tomorrow">Tomorrow (default)</option>
+          <option value="now">Now — show in Today immediately</option>
+        </select>
+      </div>
+      <div id="pdf-upload-status" class="text-muted" style="margin-top:6px;font-size:12px"></div>
+      <div id="pdf-heading-results" style="display:none;margin-top:10px">
+        <div class="pdf-results-summary" id="pdf-results-summary"></div>
+        <div class="pdf-results-grid">
+          <div>
+            <div class="pdf-results-label pdf-results-label-match">Already in tracker</div>
+            <div id="pdf-matched-list" class="pdf-results-list"></div>
+          </div>
+          <div>
+            <div class="pdf-results-label pdf-results-label-none">Not yet tracked</div>
+            <div id="pdf-unmatched-list" class="pdf-results-list"></div>
+          </div>
+        </div>
+        <!-- Save untracked headings as minor topics -->
+        <div id="pdf-mt-save-section" style="display:none;margin-top:12px;border-top:1px solid var(--border);padding-top:10px">
+          <div style="font-weight:600;font-size:12px;margin-bottom:6px">Save new headings as minor topics</div>
+          <div class="form-row">
+            <select id="pdf-mt-outcome-sel" style="flex:1;font-size:12px">
+              <option value="">Select learning outcome…</option>
+            </select>
+          </div>
+          <div id="pdf-mt-heading-list" class="minor-topic-checklist" style="margin-top:8px"></div>
+          <div class="form-row" style="margin-top:8px;gap:5px">
+            <button class="btn btn-primary" style="font-size:12px" onclick="savePdfMinorTopics()">Save to Tracker</button>
+            <button class="btn btn-ghost" style="font-size:12px" onclick="selectAllPdfHeadings(true)">All</button>
+            <button class="btn btn-ghost" style="font-size:12px" onclick="selectAllPdfHeadings(false)">None</button>
+          </div>
+          <div id="pdf-mt-save-status" class="text-muted" style="margin-top:6px;font-size:12px"></div>
+        </div>
+      </div>
+    </div>
+    <div class="pdf-modal-footer">
+      <button class="btn btn-ghost" id="pdf-cancel-btn" onclick="closePdfModal()">Cancel</button>
+      <button class="btn btn-primary" id="pdf-upload-btn" onclick="uploadPdf()">Upload &amp; Regenerate Plan</button>
+      <button class="btn btn-primary" id="pdf-done-btn" style="display:none" onclick="closePdfModal()">Done</button>
+    </div>
+  </div>
+</div>
+
+<!-- Session prompt modal -->
+<div id="prompt-modal-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="if(event.target===this)closePromptModal()">
+  <div class="pdf-modal" style="max-width:580px">
+    <div class="pdf-modal-header">
+      <span class="card-title">Session Prompt</span>
+      <button class="btn btn-ghost" onclick="closePromptModal()">✕</button>
+    </div>
+    <div class="pdf-modal-body">
+      <p class="text-muted" style="font-size:13px;margin-bottom:10px">Paste this into your Claude project to start the Socratic session.</p>
+      <pre id="prompt-modal-text" style="white-space:pre-wrap;font-size:12px;line-height:1.55;background:var(--surface-2);padding:14px;border-radius:6px;border:1px solid var(--border);max-height:320px;overflow-y:auto;margin:0"></pre>
+    </div>
+    <div class="pdf-modal-footer">
+      <button class="btn btn-ghost" onclick="closePromptModal()">Close</button>
+      <button class="btn btn-primary" id="prompt-copy-btn" onclick="copySessionPrompt()">Copy Prompt</button>
+    </div>
+  </div>
+</div>
+
+<!-- (Old Focus Quiz picker modal removed — quiz generation is now one-click;
+     backend auto-finds source PDFs for the selected focus topics.) -->
+
+<!-- Shared hidden file input for PDF-based breakdown generation -->
+<input type="file" id="regen-pdf-input" accept=".pdf" style="display:none" onchange="handleRegenPdfChange()">
+
+<!-- Assessment breakdown modal -->
+<div id="breakdown-modal-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="if(event.target===this)closeBreakdownModal()">
+  <div class="pdf-modal" style="max-width:600px">
+    <div class="pdf-modal-header">
+      <span class="card-title" id="breakdown-modal-title">Assessment Breakdown</span>
+      <button class="btn btn-ghost" onclick="closeBreakdownModal()">✕</button>
+    </div>
+    <div id="breakdown-step-questions">
+      <div class="pdf-modal-body" style="display:flex;flex-direction:column;gap:14px">
+        <div>
+          <label class="form-label">What is this assessment?</label>
+          <textarea id="bd-description" rows="4" style="width:100%;box-sizing:border-box;resize:vertical"
+            placeholder="e.g. 2000 word case study analysing the cardiovascular system of a patient presenting with…"></textarea>
+        </div>
+        <div style="display:flex;gap:12px">
+          <div style="flex:1">
+            <label class="form-label">When do you want a complete draft by?</label>
+            <input type="date" id="bd-draft-by" style="width:100%;box-sizing:border-box">
+          </div>
+          <div style="flex:0 0 120px">
+            <label class="form-label">Review days after draft</label>
+            <input type="number" id="bd-review-days" value="2" min="0" max="14" style="width:100%;box-sizing:border-box">
+          </div>
+        </div>
+        <div id="bd-question-status" style="font-size:13px;color:var(--danger);display:none"></div>
+      </div>
+      <div class="pdf-modal-footer">
+        <button class="btn btn-ghost" onclick="closeBreakdownModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="generateBreakdownPrompt()">Generate Prompt →</button>
+      </div>
+    </div>
+    <div id="breakdown-step-prompt" style="display:none">
+      <div class="pdf-modal-body" style="display:flex;flex-direction:column;gap:14px">
+        <p style="margin:0;font-size:13px;color:var(--text-muted)">Copy this prompt into Claude, then paste the JSON response below.</p>
+        <pre id="bd-prompt-text" style="white-space:pre-wrap;font-size:12px;line-height:1.55;background:var(--surface-2);padding:14px;border-radius:6px;border:1px solid var(--border);max-height:220px;overflow-y:auto;margin:0"></pre>
+        <div>
+          <label class="form-label">Paste Claude's JSON response</label>
+          <textarea id="bd-response-text" rows="6" style="width:100%;box-sizing:border-box;resize:vertical;font-family:monospace;font-size:12px"
+            placeholder='[{"title":"Research & notes","description":"...","dueDate":"2026-05-21"}, ...]'></textarea>
+        </div>
+        <div id="bd-response-status" style="font-size:13px;display:none"></div>
+      </div>
+      <div class="pdf-modal-footer">
+        <button class="btn btn-ghost" onclick="document.getElementById('breakdown-step-questions').style.display='';document.getElementById('breakdown-step-prompt').style.display='none'">← Back</button>
+        <button class="btn btn-ghost" id="bd-copy-btn" onclick="copyBreakdownPrompt()">Copy Prompt</button>
+        <button class="btn btn-primary" onclick="saveBreakdown()">Save Breakdown</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Group PDFs modal -->
+<div id="group-modal-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="closeGroupModal(event)">
+  <div class="pdf-modal">
+    <div class="pdf-modal-header">
+      <span class="card-title">Group PDFs</span>
+      <button class="btn btn-ghost" onclick="closeGroupModal()">✕</button>
+    </div>
+    <div class="pdf-modal-body">
+      <label class="pdf-field-label" style="margin-bottom:12px">Group Name
+        <input type="text" id="group-name" placeholder="e.g. Cardiovascular System" style="margin-top:4px">
+      </label>
+      <div class="pdf-field-label" style="margin-bottom:8px">Select PDFs to group</div>
+      <div id="group-lecture-list" style="display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto;padding:4px 0"></div>
+      <label class="pdf-field-label" style="margin-top:12px">Total days to study the group
+        <select id="group-study-days" style="margin-top:4px">
+          <option value="">— choose —</option>
+          <option value="1">1 day</option>
+          <option value="2">2 days</option>
+          <option value="3">3 days</option>
+          <option value="5">5 days</option>
+          <option value="7">7 days</option>
+          <option value="10">10 days</option>
+          <option value="14">14 days</option>
+        </select>
+      </label>
+      <label class="pdf-field-label" style="margin-top:12px">Start countdown
+        <select id="group-start-when" style="margin-top:4px">
+          <option value="tomorrow">Tomorrow (default)</option>
+          <option value="now">Now — show in Today immediately</option>
+        </select>
+      </label>
+      <div id="group-status" class="text-muted" style="margin-top:8px;font-size:13px"></div>
+    </div>
+    <div class="pdf-modal-footer">
+      <button class="btn btn-ghost" onclick="closeGroupModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveGroup()">Create Group</button>
+    </div>
+  </div>
+</div>
+
+<!-- Sequence reorder modal -->
+<div id="seq-modal-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="if(event.target===this)closeSequenceModal()">
+  <div class="pdf-modal" style="max-width:480px">
+    <div class="pdf-modal-header">
+      <span class="card-title">Set PDF Sequence</span>
+      <button class="btn btn-ghost" onclick="closeSequenceModal()">✕</button>
+    </div>
+    <div class="pdf-modal-body">
+      <p style="margin:0 0 12px;color:var(--text-muted);font-size:13px">
+        Drag to set the order PDFs are studied. Topics from PDF 1 are covered first, PDF 2 second, and so on.
+      </p>
+      <div id="seq-list" style="display:flex;flex-direction:column;gap:6px"></div>
+      <div id="seq-status" style="color:var(--danger);margin-top:8px;font-size:13px"></div>
+    </div>
+    <div class="pdf-modal-footer">
+      <button class="btn btn-ghost" onclick="closeSequenceModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveGroupSequence()">Save Sequence</button>
+    </div>
+  </div>
+</div>
+
+<!-- Create Notebook modal -->
+<div id="nb-create-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="if(event.target===this)closeCreateNotebook()">
+  <div class="pdf-modal" style="max-width:440px">
+    <div class="pdf-modal-header">
+      <span class="card-title">New Notebook</span>
+      <button class="btn btn-ghost" onclick="closeCreateNotebook()">✕</button>
+    </div>
+    <div class="pdf-modal-body" style="display:flex;flex-direction:column;gap:12px">
+      <label class="pdf-field-label">Name
+        <input type="text" id="nb-create-name" placeholder="e.g. Cardiovascular Week 3" style="margin-top:4px">
+      </label>
+      <label class="pdf-field-label">Description (optional)
+        <input type="text" id="nb-create-desc" placeholder="What is this notebook for?" style="margin-top:4px">
+      </label>
+      <div id="nb-create-status" class="text-muted" style="font-size:13px"></div>
+    </div>
+    <div class="pdf-modal-footer">
+      <button class="btn btn-ghost" onclick="closeCreateNotebook()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCreateNotebook()">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add PDF Source modal -->
+<div id="nb-source-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="if(event.target===this)closeAddSource()">
+  <div class="pdf-modal" style="max-width:500px">
+    <div class="pdf-modal-header">
+      <span class="card-title">Add PDF</span>
+      <button class="btn btn-ghost" onclick="closeAddSource()">✕</button>
+    </div>
+
+    <!-- Tabs -->
+    <div style="display:flex;border-bottom:1px solid var(--border);padding:0 20px">
+      <button id="nb-src-tab-planner" class="phase-tab active" style="border-radius:0;border-bottom:2px solid var(--primary);margin-bottom:-1px" onclick="switchAddSourceTab('planner')">From Planner</button>
+      <button id="nb-src-tab-upload"  class="phase-tab"        style="border-radius:0;border-bottom:2px solid transparent;margin-bottom:-1px" onclick="switchAddSourceTab('upload')">Upload PDF</button>
+    </div>
+
+    <!-- Tab: From Planner -->
+    <div id="nb-src-pane-planner">
+      <div class="pdf-modal-body">
+        <p class="text-muted" style="font-size:13px;margin-bottom:12px">Select lecture PDFs to add to this notebook. Text will be extracted automatically.</p>
+        <div id="nb-source-list" style="display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto"></div>
+        <div id="nb-source-status" class="text-muted" style="font-size:13px;margin-top:8px"></div>
+      </div>
+      <div class="pdf-modal-footer">
+        <button class="btn btn-ghost" onclick="closeAddSource()">Cancel</button>
+        <button class="btn btn-primary" onclick="addSelectedSources()">Add Selected</button>
+      </div>
+    </div>
+
+    <!-- Tab: Upload PDF -->
+    <div id="nb-src-pane-upload" style="display:none">
+      <div class="pdf-modal-body" style="display:flex;flex-direction:column;gap:14px">
+        <label class="pdf-field-label">Title (optional)
+          <input type="text" id="nb-upload-title" placeholder="e.g. Cardiac Physiology Week 4" style="margin-top:4px">
+        </label>
+        <div class="minor-topic-upload">
+          <label class="upload-label">
+            <input type="file" id="nb-upload-file" accept=".pdf" onchange="document.getElementById('nb-upload-file-name').textContent=this.files[0]?this.files[0].name:'No file chosen'">
+            <span id="nb-upload-file-name" class="text-muted">No file chosen</span>
+          </label>
+        </div>
+        <div id="nb-upload-status" class="text-muted" style="font-size:13px"></div>
+      </div>
+      <div class="pdf-modal-footer">
+        <button class="btn btn-ghost" onclick="closeAddSource()">Cancel</button>
+        <button class="btn btn-primary" onclick="uploadSourcePdf()">Upload &amp; Extract</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Generate Quiz modal -->
+<div id="nb-quiz-modal-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="if(event.target===this)closeGenerateQuiz()">
+  <div class="pdf-modal nb-quiz-modal">
+    <div class="pdf-modal-header">
+      <span class="card-title" id="nb-gen-modal-title">Generate Quiz</span>
+      <button class="btn btn-ghost" onclick="closeGenerateQuiz()">✕</button>
+    </div>
+
+    <!-- Step 0: Pick PDFs -->
+    <div id="nb-gen-step0">
+      <div class="pdf-modal-body" style="display:flex;flex-direction:column;gap:8px;padding-bottom:8px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+          <div class="pdf-field-label" style="margin:0">Which PDFs should the quiz cover?</div>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-ghost" style="font-size:11px;padding:2px 8px" onclick="nbSelectAllSources(true)">All</button>
+            <button class="btn btn-ghost" style="font-size:11px;padding:2px 8px" onclick="nbSelectAllSources(false)">None</button>
+          </div>
+        </div>
+        <div id="nb-gen-source-list" style="display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto"></div>
+        <div id="nb-gen-step0-status" class="text-muted" style="font-size:13px;margin-top:2px"></div>
+      </div>
+      <div class="pdf-modal-footer">
+        <button class="btn btn-ghost" onclick="closeGenerateQuiz()">Cancel</button>
+        <button class="btn btn-primary" onclick="advanceToQuizStep1()">Next →</button>
+      </div>
+    </div>
+
+    <!-- Step 1: Pick mode + question type -->
+    <div id="nb-gen-step1" style="display:none">
+      <div class="pdf-modal-body nb-quiz-modal-body">
+        <div class="nb-quiz-section-label">Focus</div>
+        <div class="nb-mode-option nb-mode-fixed">
+          <div><strong>Untested &amp; weakest topics</strong><span>New ground first, then your lowest-accuracy topics — never already-mastered</span></div>
+        </div>
+
+        <div class="nb-quiz-section-label" style="margin-top:10px">Question type</div>
+        <label class="nb-mode-option">
+          <input type="radio" name="nb-quiz-bloom-type" value="mixed" checked> <div><strong>Auto</strong><span>Claude decides the mix</span></div>
+        </label>
+        <label class="nb-mode-option">
+          <input type="radio" name="nb-quiz-bloom-type" value="recall"> <div><strong>Recall only</strong><span>Definitions &amp; mechanisms</span></div>
+        </label>
+        <label class="nb-mode-option">
+          <input type="radio" name="nb-quiz-bloom-type" value="application"> <div><strong>Application only</strong><span>Clinical &amp; practical scenarios</span></div>
+        </label>
+
+        <div id="nb-gen-step1-status" class="text-muted" style="font-size:12px;margin-top:6px"></div>
+      </div>
+      <div class="pdf-modal-footer">
+        <button class="btn btn-ghost" onclick="backToQuizStep0()">← Back</button>
+        <button class="btn btn-primary" onclick="advanceToQuizStep2()">Next →</button>
+      </div>
+    </div>
+
+    <!-- Step 2: Question count + format -->
+    <div id="nb-gen-step2" style="display:none">
+      <div class="pdf-modal-body nb-quiz-modal-body" style="gap:12px">
+        <div class="text-muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:600" id="nb-gen-mode-label"></div>
+
+        <div>
+          <div class="nb-quiz-section-label">Format</div>
+          <div style="display:flex;flex-direction:column;gap:4px">
+            <label class="nb-mode-option">
+              <input type="radio" name="nb-quiz-format" value="mcq" checked> <div><strong>Multiple choice</strong><span>A / B / C / D</span></div>
+            </label>
+            <label class="nb-mode-option">
+              <input type="radio" name="nb-quiz-format" value="true_false"> <div><strong>True / False</strong></div>
+            </label>
+            <label class="nb-mode-option">
+              <input type="radio" name="nb-quiz-format" value="mixed"> <div><strong>Mixed</strong><span>~⅔ MCQ · ~⅓ T/F</span></div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Fixed at 20 questions — every quiz is exactly 20. -->
+        <div id="nb-count-single">
+          <div class="nb-quiz-section-label">Questions</div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <strong style="font-size:18px">20</strong>
+            <span class="text-muted" style="font-size:12px">questions per quiz (fixed)</span>
+          </div>
+        </div>
+
+        <!-- Split pickers — shown when bloom_type = split -->
+        <div id="nb-count-split" style="display:none">
+          <div class="nb-quiz-section-label">Questions per type</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+                <span>Recall</span>
+                <strong id="nb-recall-label">10</strong>
+              </div>
+              <input type="range" id="nb-recall-slider" min="1" max="30" value="10" step="1" style="width:100%" oninput="nbUpdateSplitCount()">
+            </div>
+            <div>
+              <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+                <span>Application</span>
+                <strong id="nb-applic-label">10</strong>
+              </div>
+              <input type="range" id="nb-applic-slider" min="1" max="30" value="10" step="1" style="width:100%" oninput="nbUpdateSplitCount()">
+            </div>
+            <div class="text-muted" style="font-size:12px;text-align:right" id="nb-split-total">Total: 20 questions</div>
+          </div>
+        </div>
+
+        <div id="nb-quiz-gen-status" class="text-muted" style="font-size:12px"></div>
+      </div>
+      <div class="pdf-modal-footer">
+        <button class="btn btn-ghost" onclick="backToQuizStep1()">← Back</button>
+        <button class="btn btn-primary" id="nb-gen-confirm-btn" onclick="generateQuiz()">Generate</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Edit task modal -->
+<div id="edit-task-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="if(event.target===this)closeEditTaskModal()">
+  <div class="pdf-modal">
+    <div class="pdf-modal-header">
+      <span class="card-title">Edit Task</span>
+      <button class="btn btn-ghost" onclick="closeEditTaskModal()">✕</button>
+    </div>
+    <div class="pdf-modal-body">
+      <input type="hidden" id="edit-task-id">
+      <label class="pdf-field-label" style="margin-bottom:12px">Title
+        <input type="text" id="edit-task-title" style="margin-top:4px">
+      </label>
+      <label class="pdf-field-label" style="margin-bottom:12px">Description
+        <input type="text" id="edit-task-desc" style="margin-top:4px">
+      </label>
+      <label class="pdf-field-label">Days to learn this content
+        <select id="edit-task-days" style="margin-top:4px">
+          <option value="">— no estimate —</option>
+          <option value="1">1 day</option>
+          <option value="2">2 days</option>
+          <option value="3">3 days</option>
+          <option value="5">5 days</option>
+          <option value="7">7 days</option>
+          <option value="10">10 days</option>
+          <option value="14">14 days</option>
+        </select>
+      </label>
+      <div id="edit-task-status" class="text-muted" style="margin-top:8px;font-size:13px"></div>
+    </div>
+    <div class="pdf-modal-footer" style="justify-content:space-between">
+      <button class="btn btn-danger" onclick="confirmDeleteTask()">Delete Task</button>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-ghost" onclick="closeEditTaskModal()">Cancel</button>
+        <button class="btn btn-primary" onclick="saveEditTask()">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Integration Quiz modal -->
+<div id="integration-quiz-modal-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="if(event.target===this)closeIntegrationQuizModal()">
+  <div class="pdf-modal" style="max-width:540px">
+    <div class="pdf-modal-header">
+      <span class="card-title">Cross-Topic Integration Quiz</span>
+      <button class="btn btn-ghost" onclick="closeIntegrationQuizModal()">✕</button>
+    </div>
+    <div class="pdf-modal-body" style="display:flex;flex-direction:column;gap:14px">
+      <p class="text-muted" style="font-size:13px;margin:0">All questions are integrative — every question requires connecting concepts from at least two of the selected topics.</p>
+      <div id="integration-nb-sources" style="max-height:260px;overflow-y:auto;display:flex;flex-direction:column;gap:8px"></div>
+
+      <div>
+        <div class="pdf-field-label" style="margin-bottom:8px">Question format</div>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <label class="nb-mode-option">
+            <input type="radio" name="integration-quiz-format" value="mcq" checked> <div><strong>Multiple choice</strong><span>4-option questions (A / B / C / D)</span></div>
+          </label>
+          <label class="nb-mode-option">
+            <input type="radio" name="integration-quiz-format" value="true_false"> <div><strong>True / False</strong><span>Cross-topic statements to evaluate</span></div>
+          </label>
+          <label class="nb-mode-option">
+            <input type="radio" name="integration-quiz-format" value="mixed"> <div><strong>Mixed</strong><span>~⅔ multiple choice, ~⅓ true / false</span></div>
+          </label>
+        </div>
+      </div>
+
+      <label class="pdf-field-label">Questions
+        <div style="display:flex;align-items:center;gap:12px;margin-top:8px">
+          <input type="range" id="integration-nq" min="5" max="30" value="10" step="1" style="flex:1" oninput="document.getElementById('integration-nq-label').textContent=this.value">
+          <strong id="integration-nq-label" style="font-size:20px;min-width:28px;text-align:center">10</strong>
+        </div>
+      </label>
+      <div id="integration-quiz-status" class="text-muted" style="font-size:13px"></div>
+    </div>
+    <div class="pdf-modal-footer">
+      <button class="btn btn-ghost" onclick="closeIntegrationQuizModal()">Cancel</button>
+      <button class="btn btn-primary" id="integration-gen-btn" onclick="generateIntegrationQuiz()">Generate →</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Unit Edit Modal ────────────────────────────────────────────────────── -->
+<div id="unit-edit-backdrop" class="pdf-modal-backdrop" style="display:none" onclick="if(event.target===this)closeUnitEditModal()">
+  <div class="pdf-modal" style="max-width:420px">
+    <div class="pdf-modal-header">
+      <h3 class="pdf-modal-title">Edit Unit</h3>
+      <button class="pdf-modal-close" onclick="closeUnitEditModal()">✕</button>
+    </div>
+    <div class="pdf-modal-body" style="display:flex;flex-direction:column;gap:10px">
+      <input type="hidden" id="unit-edit-id">
+      <label class="pdf-field-label">Unit Name
+        <input type="text" id="unit-edit-name" placeholder="e.g. Human Structure &amp; Function" style="margin-top:4px">
+      </label>
+      <label class="pdf-field-label">Planner Key (optional)
+        <input type="text" id="unit-edit-key" placeholder="e.g. MHHS1003" style="margin-top:4px">
+        <span class="text-muted" style="font-size:11px;margin-top:2px">Matches the unit code used in your lecture PDF filenames.</span>
+      </label>
+      <label class="pdf-field-label">Exam Date (optional)
+        <input type="date" id="unit-edit-exam-date" style="margin-top:4px">
+        <span class="text-muted" style="font-size:11px;margin-top:2px">Reviews compress toward this date so every mastered topic gets a final pass before the exam.</span>
+      </label>
+      <div id="unit-edit-status" class="text-muted" style="font-size:12px;min-height:16px"></div>
+    </div>
+    <div class="pdf-modal-footer">
+      <button class="btn btn-ghost" onclick="closeUnitEditModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="saveUnitEdit()">Save</button>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
